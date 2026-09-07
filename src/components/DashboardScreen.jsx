@@ -269,7 +269,7 @@ export default function DashboardScreen({ onBack, defaultSubjectFilter = "All" }
                             className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider text-white shadow-xs"
                             style={{ background: subjectConf.accent }}
                           >
-                            {subjectConf.name} • {row.difficulty}
+                            {subjectConf.name}
                           </span>
 
                           <button

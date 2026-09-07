@@ -21,7 +21,8 @@ export function calculateReport({
   questions,
   answers,
   timeTakenSeconds = null,
-  subject = "math"
+  subject = "math",
+  batchType = "regular"
 }) {
   const subjectConfig = getSubjectConfig(subject);
 
@@ -66,6 +67,19 @@ export function calculateReport({
 
   const recommendation = `${studentName} demonstrates ${strengthText}${secondStrengthText}. Focused practice in ${improvementText}${secondImprovementText} ${subjectConfig.closingLine}`;
 
+  const wrongAnswers = questions
+    .filter((q) => answers[q.id] !== q.answerIndex)
+    .map((q) => {
+      const userIdx = answers[q.id];
+      return {
+        id: q.id,
+        category: q.category,
+        text: q.text,
+        userAnswer: userIdx !== undefined && userIdx !== null ? q.options[userIdx] : "Not Answered",
+        correctAnswer: q.options[q.answerIndex]
+      };
+    });
+
   return {
     id: `sub_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     subject: subjectConfig.id,
@@ -74,11 +88,13 @@ export function calculateReport({
     parentName,
     grade,
     difficulty,
+    batchType,
     score: totalScore,
     total: totalQuestions,
     percentage,
     attempted: itemResults.filter((r) => r.answered).length,
     categoryResults: itemResults.map(({ category, correct }) => ({ category, correct })),
+    wrongAnswers,
     strengths,
     improvements,
     recommendation,

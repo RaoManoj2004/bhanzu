@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, LayoutDashboard, Award } from 'lucide-react';
+import { Sparkles, LayoutDashboard, Award, Lock } from 'lucide-react';
 import { getSubjectConfig } from '../data/subjectConfig';
 
 export default function Header({ currentRoute, activeSubject = "math", onNavigate }) {
@@ -30,7 +30,7 @@ export default function Header({ currentRoute, activeSubject = "math", onNavigat
         </div>
 
         {/* Right Nav actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {currentRoute === 'dashboard' ? (
             <button
               onClick={() => onNavigate('#/')}
@@ -47,6 +47,18 @@ export default function Header({ currentRoute, activeSubject = "math", onNavigat
             >
               <LayoutDashboard className="w-4 h-4 text-slate-500" />
               <span>Class Dashboard</span>
+            </button>
+          )}
+
+          {/* Subtle Admin Link */}
+          {currentRoute !== 'admin' && (
+            <button
+              onClick={() => onNavigate('#/admin')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-slate-700 transition-colors"
+              title="Staff Admin Portal"
+            >
+              <Lock className="w-3 h-3 text-slate-400" />
+              <span>Admin</span>
             </button>
           )}
         </div>

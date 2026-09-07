@@ -25,6 +25,7 @@ export function loadSession() {
     ) {
       return {
         subject: "math",
+        batchType: "regular",
         ...parsed
       };
     }

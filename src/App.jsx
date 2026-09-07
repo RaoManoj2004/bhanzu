@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Header from './components/Header';
+import BatchSelectionPage from './components/BatchSelectionPage';
 import LandingPage from './components/LandingPage';
 import AssessmentScreen from './components/AssessmentScreen';
 import ResultsScreen from './components/ResultsScreen';
 import DashboardScreen from './components/DashboardScreen';
+import AdminDashboard from './components/AdminDashboard';
 import SaveSuccessModal from './components/SaveSuccessModal';
 
 import { GRADES, getSubjectConfig } from './data/subjectConfig';
-import { buildMathPaper } from './data/mathQuestions';
-import { buildEnglishPaper } from './data/englishQuestions';
+import { fetchMathPaper, buildMathPaper } from './data/mathQuestions';
+import { fetchEnglishPaper, buildEnglishPaper } from './data/englishQuestions';
 import { calculateReport } from './utils/scoring';
 import { saveSession, loadSession, clearSession, saveReportToLocal } from './utils/storage';
 
@@ -21,10 +23,12 @@ function parseHashRoute() {
 
 export default function App() {
   const [route, setRoute] = useState(parseHashRoute);
-  const [viewState, setViewState] = useState("landing"); // "landing" | "assessment" | "result"
+  const [viewState, setViewState] = useState("batch"); // "batch" | "landing" | "assessment" | "result"
+  const [selectedBatch, setSelectedBatch] = useState("regular");
   const [session, setSession] = useState(null);
   const [report, setReport] = useState(null);
   const [showSaveToast, setShowSaveToast] = useState(false);
+  const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
 
   const activeSessionRef = useRef(null);
   const isSubmittingRef = useRef(false);
@@ -44,6 +48,9 @@ export default function App() {
         return;
       }
       activeSessionRef.current = existing;
+      if (existing.batchType) {
+        setSelectedBatch(existing.batchType);
+      }
       setSession(existing);
       setViewState("assessment");
     }
@@ -62,33 +69,53 @@ export default function App() {
     window.location.hash = newHash;
   };
 
-  const handleStartAssessment = ({ subject = "math", studentName, parentName, grade, difficulty }) => {
+  const handleBatchContinue = (batchChoice) => {
+    setSelectedBatch(batchChoice);
+    setViewState("landing");
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartAssessment = async ({ subject = "math", studentName, parentName, grade, difficulty }) => {
+    setIsLoadingQuestions(true);
     const gradeIdx = Math.max(0, GRADES.indexOf(grade));
 
-    // Separate paper generators for Math vs English (Requirement 8)
-    const questions = subject === "english"
-      ? buildEnglishPaper(gradeIdx, difficulty)
-      : buildMathPaper(gradeIdx, difficulty);
+    let questions = [];
+    try {
+      questions = subject === "english"
+        ? await fetchEnglishPaper(gradeIdx, difficulty)
+        : await fetchMathPaper(gradeIdx, difficulty);
+    } catch (err) {
+      console.warn("Error fetching questions asynchronously, falling back to static paper:", err);
+    } finally {
+      if (!Array.isArray(questions) || questions.length === 0) {
+        console.warn(`Questions array was empty after fetch for ${subject} Grade ${grade} — using local static paper`);
+        questions = subject === "english"
+          ? buildEnglishPaper(gradeIdx, difficulty)
+          : buildMathPaper(gradeIdx, difficulty);
+      }
 
-    const newSession = {
-      subject,
-      studentName,
-      parentName,
-      grade,
-      difficulty,
-      questions,
-      answers: {},
-      current: 0,
-      startedAt: Date.now()
-    };
+      const newSession = {
+        subject,
+        batchType: selectedBatch || "regular",
+        studentName,
+        parentName,
+        grade,
+        difficulty,
+        questions,
+        answers: {},
+        current: 0,
+        startedAt: Date.now()
+      };
 
-    isSubmittingRef.current = false;
-    activeSessionRef.current = newSession;
-    setSession(newSession);
-    saveSession(newSession);
-    setReport(null);
-    setViewState("assessment");
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+      isSubmittingRef.current = false;
+      activeSessionRef.current = newSession;
+      setSession(newSession);
+      saveSession(newSession);
+      setReport(null);
+      setIsLoadingQuestions(false);
+      setViewState("assessment");
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handlePersistSession = useCallback(({ current, answers }) => {
@@ -124,7 +151,8 @@ export default function App() {
       questions: currentSession.questions,
       answers: finalAnswers,
       timeTakenSeconds: elapsed,
-      subject: currentSession.subject || "math"
+      subject: currentSession.subject || "math",
+      batchType: currentSession.batchType || selectedBatch || "regular"
     });
 
     clearSession();
@@ -135,9 +163,19 @@ export default function App() {
     setShowSaveToast(true);
     setTimeout(() => setShowSaveToast(false), 2800);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [selectedBatch]);
 
   const handleRestart = () => {
+    clearSession();
+    isSubmittingRef.current = false;
+    activeSessionRef.current = null;
+    setSession(null);
+    setReport(null);
+    setViewState("batch");
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleExitAssessment = () => {
     clearSession();
     isSubmittingRef.current = false;
     activeSessionRef.current = null;
@@ -152,6 +190,14 @@ export default function App() {
 
   // Router view logic
   const renderContent = () => {
+    if (route === "admin" || route === "admin-dashboard") {
+      return (
+        <AdminDashboard
+          onBack={() => navigateToHash("#/")}
+        />
+      );
+    }
+
     if (route === "dashboard" || route === "math-dashboard") {
       return (
         <DashboardScreen
@@ -177,6 +223,7 @@ export default function App() {
           session={session}
           onSubmit={handleSubmitAssessment}
           onPersist={handlePersistSession}
+          onExit={handleExitAssessment}
         />
       );
     }
@@ -191,12 +238,21 @@ export default function App() {
       );
     }
 
-    // Default Landing / Flow choice
-    const initialSubject = route.includes("english") ? "english" : "math";
+    if (viewState === "landing") {
+      const initialSubject = route.includes("english") ? "english" : "math";
+      return (
+        <LandingPage
+          initialSubject={initialSubject}
+          onStart={handleStartAssessment}
+          onOpenDashboard={() => navigateToHash("#/dashboard")}
+        />
+      );
+    }
+
+    // Default: Batch Selection (New First Screen)
     return (
-      <LandingPage
-        initialSubject={initialSubject}
-        onStart={handleStartAssessment}
+      <BatchSelectionPage
+        onContinue={handleBatchContinue}
         onOpenDashboard={() => navigateToHash("#/dashboard")}
       />
     );
@@ -215,6 +271,21 @@ export default function App() {
       </main>
 
       <SaveSuccessModal show={showSaveToast} />
+
+      {/* Loading overlay when starting assessment */}
+      {isLoadingQuestions && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl animate-fade-in space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-[#EF5A28]/10 text-[#EF5A28] mx-auto flex items-center justify-center font-black text-2xl animate-pulse">
+              🧮
+            </div>
+            <h3 className="text-lg font-black text-slate-800">Preparing Assessment</h3>
+            <p className="text-xs font-bold text-slate-500">
+              Loading diagnostic questions from cloud database...
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

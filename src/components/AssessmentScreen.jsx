@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Timer, CheckCircle, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
+import { Timer, CheckCircle, ChevronLeft, ChevronRight, AlertCircle, ArrowLeft } from 'lucide-react';
 import MascotZippy from './MascotZippy';
 import { getSubjectConfig } from '../data/subjectConfig';
 
 const TOTAL_TIME_SECONDS = 300; // 5 minutes
 
-export default function AssessmentScreen({ session, onSubmit, onPersist }) {
+export default function AssessmentScreen({ session, onSubmit, onPersist, onExit }) {
   const { questions, startedAt, subject = "math" } = session;
   const subjectConfig = getSubjectConfig(subject);
 
@@ -17,34 +17,25 @@ export default function AssessmentScreen({ session, onSubmit, onPersist }) {
   });
   const [isOptionJustSelected, setIsOptionJustSelected] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [showExitModal, setShowExitModal] = useState(false);
   const hasSubmittedRef = useRef(false);
 
   const currentQuestion = questions[currentIndex];
   const answeredCount = Object.keys(answers).length;
   const remainingCount = questions.length - answeredCount;
 
+  const handleBackClick = () => {
+    if (answeredCount > 0) {
+      setShowExitModal(true);
+    } else {
+      onExit();
+    }
+  };
+
   // Sync state to parent
   useEffect(() => {
     onPersist({ current: currentIndex, answers });
   }, [currentIndex, answers, onPersist]);
-
-  // Timer countdown hook
-  useEffect(() => {
-    const updateTimer = () => {
-      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
-      const remaining = Math.max(0, TOTAL_TIME_SECONDS - elapsed);
-      setTimeLeft(remaining);
-
-      if (remaining <= 0 && !hasSubmittedRef.current) {
-        hasSubmittedRef.current = true;
-        onSubmit(answers, { autoSubmitted: true });
-      }
-    };
-
-    updateTimer();
-    const interval = setInterval(updateTimer, 1000);
-    return () => clearInterval(interval);
-  }, [startedAt, answers, onSubmit]);
 
   // Keyboard navigation arrow shortcuts
   useEffect(() => {
@@ -72,9 +63,6 @@ export default function AssessmentScreen({ session, onSubmit, onPersist }) {
     onSubmit(answers, { autoSubmitted: false });
   };
 
-  const minutes = Math.floor(timeLeft / 60);
-  const seconds = timeLeft % 60;
-  const isTimeWarning = timeLeft < 60;
   const progressPercent = ((currentIndex + 1) / questions.length) * 100;
 
   if (!currentQuestion) return null;
@@ -82,9 +70,19 @@ export default function AssessmentScreen({ session, onSubmit, onPersist }) {
   return (
     <div className="min-h-screen flex flex-col items-center px-4 py-6 sm:py-8 max-w-2xl mx-auto animate-fade-in">
       <div className="w-full">
-        {/* Top Bar: Mascot, Progress indicator, Timer */}
+        {/* Top Bar: Back Button, Mascot, Progress indicator */}
         <div className="flex items-center justify-between mb-4 gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={handleBackClick}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-sm transition-all active:scale-95 flex-shrink-0"
+              title="Exit Assessment"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
+              <span>Back</span>
+            </button>
+
             <MascotZippy size={42} mood={isOptionJustSelected ? "celebrate" : "happy"} />
             <div className="text-xs sm:text-sm font-extrabold text-slate-600 truncate">
               Question {currentIndex + 1} of {questions.length}
@@ -96,18 +94,6 @@ export default function AssessmentScreen({ session, onSubmit, onPersist }) {
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full font-bold text-xs bg-amber-50 text-amber-700 border border-amber-200">
               <CheckCircle className="w-3.5 h-3.5" />
               <span>{answeredCount} Answered</span>
-            </div>
-
-            {/* Timer Ring Pill */}
-            <div 
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-bold text-xs tabular-nums border ${
-                isTimeWarning 
-                  ? 'bg-red-50 text-red-600 border-red-200 animate-pulse'
-                  : 'bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-            >
-              <Timer className="w-3.5 h-3.5" />
-              <span>{String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}</span>
             </div>
           </div>
         </div>
@@ -251,6 +237,38 @@ export default function AssessmentScreen({ session, onSubmit, onPersist }) {
                 className="flex-1 py-3 rounded-2xl font-black text-xs text-white bg-emerald-600 hover:bg-emerald-700 shadow-md"
               >
                 Submit Now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Modal for Back/Exit Assessment */}
+      {showExitModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl animate-fade-in">
+            <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 mx-auto flex items-center justify-center mb-3">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-black text-slate-800 mb-1">Exit Assessment?</h3>
+            <p className="text-xs font-bold text-slate-500 mb-6">
+              Are you sure you want to go back? Your current assessment progress will be lost.
+            </p>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setShowExitModal(false)}
+                className="flex-1 py-3 rounded-2xl font-extrabold text-xs text-slate-600 bg-slate-100 hover:bg-slate-200"
+              >
+                Keep Taking Test
+              </button>
+              <button
+                onClick={() => {
+                  setShowExitModal(false);
+                  onExit();
+                }}
+                className="flex-1 py-3 rounded-2xl font-black text-xs text-white bg-red-600 hover:bg-red-700 shadow-md"
+              >
+                Yes, Exit
               </button>
             </div>
           </div>
